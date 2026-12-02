@@ -21,6 +21,11 @@ on:
         default: false
         type: boolean
 
+# One release at a time, none cancelled halfway.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -55,6 +60,9 @@ jobs:
         run: npm test
         working-directory: webapp
 
+      - name: Release script tests
+        run: node --test scripts/
+
       - name: Install Inno Setup 6
         run: choco install innosetup -y
 
@@ -68,6 +76,7 @@ jobs:
           REQUESTED: ${{ inputs.version }}
         run: |
           git fetch --tags --force
+          latest_tag=$(git tag --list 'v*.*.*' | sort -V | tail -n1)
           if [ -n "$REQUESTED" ]; then
             next_tag="v${REQUESTED#v}"
             if ! printf '%s' "${next_tag#v}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
@@ -79,7 +88,6 @@ jobs:
               exit 1
             fi
           else
-            latest_tag=$(git tag --list 'v*.*.*' | sort -V | tail -n1)
             [ -z "$latest_tag" ] && latest_tag="v0.0.0"
             IFS='.' read -r major minor patch <<< "${latest_tag#v}"
             next_patch=$((patch + 1))
@@ -91,9 +99,25 @@ jobs:
               next_tag="v$major.$minor.$next_patch"
             done
           fi
-          echo "VERSION=${next_tag#v}" >> "$GITHUB_OUTPUT"
-          echo "TAG=$next_tag" >> "$GITHUB_OUTPUT"
+          {
+            echo "PREVIOUS=$latest_tag"
+            echo "VERSION=${next_tag#v}"
+            echo "TAG=$next_tag"
+          } >> "$GITHUB_OUTPUT"
           echo "Releasing $next_tag"
+
+      # The `## [Unreleased]` section of CHANGELOG.md becomes the section of this version and the
+      # top of the release body. An empty section falls back to the commit subjects since the
+      # previous tag.
+      - name: Write CHANGELOG.md and the release notes
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+          PREVIOUS: ${{ steps.version.outputs.PREVIOUS }}
+        run: |
+          since=()
+          if [ -n "$PREVIOUS" ] && git rev-parse -q --verify "refs/tags/$PREVIOUS" > /dev/null; then since=(--since "$PREVIOUS"); fi
+          node scripts/release-changelog.mjs --version "$VERSION" "${since[@]}" --notes "$RUNNER_TEMP/notes.md"
 
       - name: Build installer
         shell: pwsh
@@ -123,21 +147,56 @@ jobs:
           path: releases/kenshi-mkii-editor-*.exe
           retention-days: 90
 
-      # The Nexus page description doubles as the release body, so the two never
-      # drift apart. The checksum is appended so users can verify the download.
+      # The release body is the CHANGELOG.md section of this version, then the Nexus page
+      # description for first-time users. The checksum is appended so users can verify the download.
       - name: Assemble release notes
         shell: pwsh
         run: |
-          $notes = Get-Content -Raw -LiteralPath 'releases/nexus-description.md'
+          $notes = "## What's changed in ${{ steps.version.outputs.TAG }}`n`n"
+          $notes += Get-Content -Raw -LiteralPath "$env:RUNNER_TEMP/notes.md"
+          $notes += "`n---`n`n"
+          $notes += Get-Content -Raw -LiteralPath 'releases/nexus-description.md'
           $notes += "`n`n---`n`n"
           $notes += "``kenshi-mkii-editor-${{ steps.version.outputs.VERSION }}.exe`` SHA-256: ``$env:SHA256``"
           $notes += "`nFull changelog: [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ steps.version.outputs.TAG }}/CHANGELOG.md)`n"
           Set-Content -LiteralPath 'releases/release-notes.md' -Value $notes -Encoding utf8NoBOM
 
+      # GitHub makes the commit through the API, so GitHub signs it. The commit fails if the branch
+      # moved after checkout; dispatch the workflow again to release the newer commit.
+      - name: Commit CHANGELOG.md to ${{ github.ref_name }}
+        id: commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          TAG: ${{ steps.version.outputs.TAG }}
+        run: |
+          base=$(git rev-parse HEAD)
+          # shellcheck disable=SC2016 # The JavaScript reads its own variables.
+          node -e '
+            const fs = require("fs");
+            const query = "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }";
+            const input = {
+              branch: { repositoryNameWithOwner: process.env.REPOSITORY, branchName: process.env.BRANCH },
+              message: { headline: `Release ${process.env.TAG} [skip ci]` },
+              expectedHeadOid: process.argv[1],
+              fileChanges: { additions: [{ path: "CHANGELOG.md", contents: fs.readFileSync("CHANGELOG.md").toString("base64") }] },
+            };
+            fs.writeFileSync(process.env.RUNNER_TEMP + "/request.json", JSON.stringify({ query, variables: { input } }));
+          ' "$base"
+          sha=$(gh api graphql --input "$RUNNER_TEMP/request.json" -q .data.createCommitOnBranch.commit.oid)
+          test -n "$sha"
+          # The commit must hold exactly the CHANGELOG.md this job wrote.
+          git fetch --quiet origin "$sha"
+          git diff --exit-code "$sha" -- CHANGELOG.md
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           tag_name: ${{ steps.version.outputs.TAG }}
+          target_commitish: ${{ steps.commit.outputs.sha }}
           name: ${{ steps.version.outputs.TAG }}
           body_path: releases/release-notes.md
           files: releases/kenshi-mkii-editor-*.exe

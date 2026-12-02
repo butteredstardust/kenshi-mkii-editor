@@ -7,7 +7,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Because this app writes to save files, one rule sits above the changelog: no
 release ships unless `npm test` — the byte-identical codec round trip — passes.
 
-## [0.4.0] — 2026-08-08
+## [Unreleased]
+
+## [0.4.0] - 2026-08-08
 
 ### Added
 
@@ -113,7 +115,7 @@ release ships unless `npm test` — the byte-identical codec round trip — pass
   is sticky, so it could not scroll itself; it wraps onto a second line
   instead.
 
-## [0.3.0] — 2026-08-06
+## [0.3.0] - 2026-08-06
 
 ### Added
 
@@ -220,7 +222,7 @@ release ships unless `npm test` — the byte-identical codec round trip — pass
   wield what this install calls a Flat Topper — sabres). All three now follow
   the weapon's own `skill category`.
 
-## [0.2.0] — 2026-08-05
+## [0.2.0] - 2026-08-05
 
 ### Added
 
@@ -303,7 +305,7 @@ release ships unless `npm test` — the byte-identical codec round trip — pass
 - User-facing errors no longer cite `TODO.md`, an internal document that does
   not ship. "`X` is not stackable" was the one a player would actually hit.
 
-## [0.1.0] — 2026-08-05
+## [0.1.0] - 2026-08-05
 
 First working version: the read path and the write pipeline are complete and
 verified. The set of available edits is deliberately small.
@@ -355,3 +357,7 @@ verified. The set of available edits is deliberately small.
   `127.0.0.1`/`localhost`; per-session CSRF token required on every mutating
   request; cross-origin mutations rejected; CSP, `nosniff`, `DENY` framing and
   `no-referrer` set on every response.
+
+[0.4.0]: https://github.com/butteredstardust/kenshi-mkii-editor/releases/tag/v0.4.0
+[0.3.0]: https://github.com/butteredstardust/kenshi-mkii-editor/releases/tag/v0.3.0
+[0.2.0]: https://github.com/butteredstardust/kenshi-mkii-editor/releases/tag/v0.2.0

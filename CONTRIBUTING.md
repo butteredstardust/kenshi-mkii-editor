@@ -36,6 +36,8 @@ bound to loopback and close Kenshi before any save mutation.
    game-running check, backup, staging, round-trip verification, hashing, or
    rollback.
 5. Add tests for new parsing or mutation behavior and update the relevant docs.
+6. Record each user-visible change under `## [Unreleased]` in `CHANGELOG.md`.
+   That section becomes the release notes. See [Releases](#releases).
 
 ## Validate
 
@@ -57,6 +59,24 @@ Explain the user-visible change, format evidence, affected files or record
 types, safety invariants, test results, and rollback considerations. Keep
 unrelated cleanup separate and identify any conclusion based on limited sample
 data.
+
+## Releases
+
+A maintainer dispatches `.github/workflows/release.yml` after `npm test` passes
+locally against a real save:
+
+1. The workflow uses the requested version, or the next patch after the latest
+   `v*` tag.
+2. `scripts/release-changelog.mjs` moves the `## [Unreleased]` section of
+   `CHANGELOG.md` under a dated heading for that version.
+3. The workflow commits `CHANGELOG.md` to the dispatched branch and tags that
+   commit.
+4. The release body is that version's section, then
+   `releases/nexus-description.md` and the installer's SHA-256.
+
+An empty `## [Unreleased]` section gives a list of the commit subjects since
+the previous tag. Write the entry yourself for better notes. Do not add a
+version heading by hand.
 
 By participating, you agree to follow the
 [Code of Conduct](CODE_OF_CONDUCT.md).
