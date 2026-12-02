@@ -32,6 +32,7 @@ permissions:
 jobs:
   build-and-release:
     runs-on: windows-latest
+    timeout-minutes: 45
 
     steps:
       - name: Refuse to release without a local round-trip pass
@@ -40,11 +41,11 @@ jobs:
           echo "::error::The codec round trip has not been confirmed. Run 'npm test' in webapp/ on a machine with a Kenshi save, then re-run this workflow with round_trip_verified checked."
           exit 1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
           cache: npm
@@ -63,8 +64,16 @@ jobs:
       - name: Release script tests
         run: node --test scripts/
 
+      # The Chocolatey feed answers 504 now and then; retry before failing.
       - name: Install Inno Setup 6
-        run: choco install innosetup -y
+        shell: pwsh
+        run: |
+          foreach ($attempt in 1..5) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($attempt -eq 5) { throw "choco install innosetup failed $attempt times" }
+            Start-Sleep -Seconds (30 * $attempt)
+          }
 
       # Runs before the build so the installer is stamped with the version it
       # will actually be released under, rather than whatever webapp/package.json
@@ -141,7 +150,7 @@ jobs:
           "SHA256=$hash" >> $env:GITHUB_ENV
 
       - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: installer-${{ steps.version.outputs.TAG }}
           path: releases/kenshi-mkii-editor-*.exe

@@ -48,6 +48,11 @@ npm test
 npm run lint
 ```
 
+CI (`.github/workflows/ci.yml`) runs lint, the tests, a server smoke test and an
+installer build on Windows, plus actionlint. Gitleaks scans the new commits for
+secrets. CI has no Kenshi save, so most of the suite skips there: a green CI is
+not the round-trip proof.
+
 The byte-identical round trip is the minimum safety proof. If it fails, stop and
 investigate; never loosen the assertion or normalize unexplained bytes. State
 the Kenshi version, sample provenance, and checks performed in the pull request
