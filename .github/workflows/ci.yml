@@ -6,6 +6,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 # CI runs on a machine with no Kenshi install, no save directory and no test
 # fixture, so most of the suite skips (see webapp/test/helpers/save-fixture.js).
 # What it does catch is syntax errors, broken requires, a server that will not
@@ -16,11 +23,14 @@ on:
 jobs:
   test:
     runs-on: windows-latest
+    timeout-minutes: 20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
           cache: npm
@@ -43,9 +53,16 @@ jobs:
           if ($failed.Count) { throw "Syntax errors in:`n$($failed -join "`n")" }
           Write-Host "$($files.Count) files parsed cleanly."
 
+      - name: Lint
+        run: npm run lint
+        working-directory: webapp
+
       - name: Run tests
         run: npm test
         working-directory: webapp
+
+      - name: Release script tests
+        run: node --test scripts/
 
       # Boots the real server and asserts the loopback guard that protects a
       # machine that can overwrite a save. Needs no game data, so it is one of
@@ -100,16 +117,27 @@ jobs:
   # than at release time.
   installer:
     runs-on: windows-latest
+    timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
 
+      # The Chocolatey feed answers 504 now and then; retry before failing.
       - name: Install Inno Setup 6
-        run: choco install innosetup -y
+        shell: pwsh
+        run: |
+          foreach ($attempt in 1..5) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($attempt -eq 5) { throw "choco install innosetup failed $attempt times" }
+            Start-Sleep -Seconds (30 * $attempt)
+          }
 
       - name: Build installer
         shell: pwsh
@@ -118,8 +146,30 @@ jobs:
           powershell -ExecutionPolicy Bypass -File releases/build.ps1 -IsccPath $iscc
 
       - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: installer-${{ github.sha }}
           path: releases/kenshi-mkii-editor-*.exe
           retention-days: 14
+
+  actionlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install actionlint
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          curl --fail --silent --show-error --location \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \
+            --output /tmp/actionlint.tar.gz
+          echo "${ACTIONLINT_SHA256}  /tmp/actionlint.tar.gz" | sha256sum --check
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+
+      - name: Validate workflows
+        run: /tmp/actionlint
