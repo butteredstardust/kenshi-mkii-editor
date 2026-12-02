@@ -9,6 +9,9 @@ release ships unless `npm test` — the byte-identical codec round trip — pass
 
 ## [Unreleased]
 
+### Changed
+- Update Express from 4 to 5.
+
 ## [0.4.0] - 2026-08-08
 
 ### Added
