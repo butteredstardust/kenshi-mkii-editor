@@ -545,6 +545,9 @@ round-tripping the player's current save and refusing to write to it at all.
   out of one world and edits another, and fails with "no character with sid …"
   that looks exactly like a code regression. Use `fixture.fixtureStatus()` /
   `fixture.fixtureSquad()`, which read the fixture directory itself.
+- **Release notes:** record user-visible changes under `## [Unreleased]` in
+  `CHANGELOG.md`. The release workflow turns that section into the version's
+  section and the GitHub release body. Never add a version heading by hand.
 
 ---
 
