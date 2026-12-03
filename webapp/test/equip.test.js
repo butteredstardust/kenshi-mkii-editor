@@ -294,7 +294,16 @@ test('fitCheck warns only about parts a character actually lacks', (t) => {
 
 // ------------------------------------------------------------- equipMany --
 
+function missingTemplateReason(items) {
+  if (!hasInstall) return 'no Kenshi install found';
+  const missing = items.filter((item) => !gamedata.lookup(item.templateSid)).map((item) => item.templateSid);
+  return missing.length ? `required item templates are missing from this install: ${missing.join(', ')}` : null;
+}
+
 test('equipMany gives every target every item in ONE staged edit', async (t) => {
+  const loadout = loadouts.find('ancient-samurai');
+  const missing = missingTemplateReason(loadout.items);
+  if (missing) return t.skip(missing);
   const squad = playerSquad();
   if (!squad || squad.characters.length < 2) return t.skip('need a player squad of at least 2');
   const scratch = scratchSave();
@@ -304,7 +313,6 @@ test('equipMany gives every target every item in ONE staged edit', async (t) => 
     const relFile = path.join('platoon', squad.file);
     const before = readFile(fs.readFileSync(path.join(scratch.dir, relFile)));
     const picked = squad.characters.slice(0, 3);
-    const loadout = loadouts.find('ancient-samurai');
     const expected = picked.length * loadout.items.length;
 
     const receipt = await mutation.mutate(scratch.dir, 'test: bulk equip',
@@ -364,6 +372,9 @@ function readCharacter(dir, platoonFile, sid) {
 }
 
 test('equipMany displaces a prior occupant, and skipIfSlotFilled leaves it alone instead', async (t) => {
+  const items = loadouts.find('ancient-samurai').items.slice(0, 1);
+  const missing = missingTemplateReason(items);
+  if (missing) return t.skip(missing);
   const squad = playerSquad();
   if (!squad) return t.skip('no player squad');
   const scratch = scratchSave();
@@ -371,8 +382,6 @@ test('equipMany displaces a prior occupant, and skipIfSlotFilled leaves it alone
 
   try {
     const target = { file: squad.file, sid: squad.characters[0].sid };
-    const items = loadouts.find('ancient-samurai').items.slice(0, 1); // one body-armour slot
-
     // First pass fills the slot.
     await mutation.mutate(scratch.dir, 'test: fill slot',
       (staging) => saveService.equipMany(staging, { targets: [target], items }));
@@ -443,6 +452,10 @@ test('equipMany warns about a bad race fit but never refuses on it', async (t) =
 });
 
 test('equipMany rejects a bad request and leaves the save byte-identical', async (t) => {
+  const [helmet] = loadouts.find('ancient-samurai').items;
+  const backpackItems = loadouts.find('thieves-backpack').items;
+  const missing = missingTemplateReason([helmet, ...backpackItems]);
+  if (missing) return t.skip(missing);
   const squad = playerSquad();
   if (!squad) return t.skip('no player squad');
   const scratch = scratchSave();
@@ -458,15 +471,15 @@ test('equipMany rejects a bad request and leaves the save byte-identical', async
       [{ targets, items: [{ section: 'main' }] }, /templateSid is required/],
       [{ targets, items: [{ templateSid: 'nope-nope.mod', section: 'main' }] }, /unresolvable item template sid/],
       [{ targets, items: [{ templateSid: 'x', section: 'main', bogus: 1 }] }, /unknown field/],
-      // A shirt cannot occupy a weapon slot: KIND vs SLOT stays a hard refusal,
+      // A helmet cannot occupy a weapon slot: KIND vs SLOT stays a hard refusal,
       // unlike race fit.
-      [{ targets, items: [{ templateSid: loadouts.find('ancient-samurai').items[0].templateSid, section: 'hip' }] },
+      [{ targets, items: [{ templateSid: helmet.templateSid, section: 'hip' }] },
         /cannot be added into slot/],
-      [{ targets, items: [{ templateSid: loadouts.find('ancient-samurai').items[0].templateSid, section: 'armour', quantity: 3 }] },
+      [{ targets, items: [{ templateSid: helmet.templateSid, section: helmet.section, quantity: 3 }] },
         /not stackable/],
-      [{ targets: [{ file: '../quick.save', sid: 'x' }], items: loadouts.find('thieves-backpack').items },
+      [{ targets: [{ file: '../quick.save', sid: 'x' }], items: backpackItems },
         /invalid platoon file name/],
-      [{ targets: [{ file: squad.file, sid: 'no-such-character' }], items: loadouts.find('thieves-backpack').items },
+      [{ targets: [{ file: squad.file, sid: 'no-such-character' }], items: backpackItems },
         /no character with sid/],
     ];
 
@@ -527,6 +540,9 @@ test('a weapon minted with a gradeId carries that exact company/material pair', 
 });
 
 test('equipMany spans platoon files, writing each one once', async (t) => {
+  const items = loadouts.find('thieves-backpack').items;
+  const missing = missingTemplateReason(items);
+  if (missing) return t.skip(missing);
   const src = fixture.fixtureSave();
   if (!src) return t.skip(fixture.NO_FIXTURE);
 
@@ -551,9 +567,7 @@ test('equipMany spans platoon files, writing each one once', async (t) => {
   try {
     const targets = candidates;
     const receipt = await mutation.mutate(scratch.dir, 'test: cross-file equip',
-      (staging) => saveService.equipMany(staging, {
-        targets, items: loadouts.find('thieves-backpack').items,
-      }));
+      (staging) => saveService.equipMany(staging, { targets, items }));
 
     assert.strictEqual(receipt.changedFiles.length, 2, 'both platoon files are written');
     assert.strictEqual(receipt.receipts[0].filesTouched, 2);
@@ -600,6 +614,7 @@ test('robotic limbs (typecode 111) are offered and mint the live shape', (t) => 
 });
 
 test('every typecode that backs a live item is offered by the picker', (t) => {
+  if (!hasInstall) return t.skip('no Kenshi install found');
   const src = fixture.fixtureSave();
   if (!src) return t.skip(fixture.NO_FIXTURE);
 
@@ -629,7 +644,7 @@ test('every typecode that backs a live item is offered by the picker', (t) => {
       seen.set(tmpl.type, (seen.get(tmpl.type) || 0) + 1);
     }
   }
-  assert.ok(seen.size > 0, 'no items found to check against');
+  if (!seen.size) return t.skip('no fixture items resolve to templates in this Kenshi install');
   for (const [type, count] of seen) {
     assert.ok(offered.has(type),
       `typecode ${type} backs ${count} live item(s) but the picker does not offer it`);

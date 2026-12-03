@@ -250,6 +250,8 @@ test('provisioned armour lands at level 80 and weapons at the Catun No.3 pair', 
 });
 
 test('the cats stack is within 300-5000, and a pinned rng gives the exact expected number', async (t) => {
+  if (!paths.installDir()) return t.skip('no Kenshi install found');
+  if (!gamedata.lookup('54546-Newwworld.mod')) return t.skip('cats item template 54546-Newwworld.mod is missing from this install');
   const scratch = scratchSave();
   if (!scratch) return t.skip(fixture.NO_FIXTURE);
   const target = firstPlayerCharacter();
