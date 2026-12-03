@@ -62,7 +62,7 @@ jobs:
         working-directory: webapp
 
       - name: Release script tests
-        run: node --test scripts/
+        run: node --test "scripts/*.test.mjs"
 
       # Boots the real server and asserts the loopback guard that protects a
       # machine that can overwrite a save. Needs no game data, so it is one of

@@ -62,7 +62,7 @@ jobs:
         working-directory: webapp
 
       - name: Release script tests
-        run: node --test scripts/
+        run: node --test "scripts/*.test.mjs"
 
       # The Chocolatey feed answers 504 now and then; retry before failing.
       - name: Install Inno Setup 6
