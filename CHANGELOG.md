@@ -9,6 +9,8 @@ release ships unless `npm test` — the byte-identical codec round trip — pass
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-03
+
 ### Changed
 - Update Express from 4 to 5.
 
@@ -361,6 +363,7 @@ verified. The set of available edits is deliberately small.
   request; cross-origin mutations rejected; CSP, `nosniff`, `DENY` framing and
   `no-referrer` set on every response.
 
+[0.4.1]: https://github.com/butteredstardust/kenshi-mkii-editor/releases/tag/v0.4.1
 [0.4.0]: https://github.com/butteredstardust/kenshi-mkii-editor/releases/tag/v0.4.0
 [0.3.0]: https://github.com/butteredstardust/kenshi-mkii-editor/releases/tag/v0.3.0
 [0.2.0]: https://github.com/butteredstardust/kenshi-mkii-editor/releases/tag/v0.2.0
