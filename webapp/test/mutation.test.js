@@ -1818,6 +1818,7 @@ function findNoBountyCharacter() {
 }
 
 test('bountiesOf resolves every bountyfac<n> shape, including the literal-name sids', async (t) => {
+  if (!paths.installDir()) return t.skip('no Kenshi install found for faction name resolution');
   const target = findBountyCharacter(1);
   if (!target) return t.skip('no bountied character found in the fixture');
   const src = fixture.fixtureSave();
